@@ -5,30 +5,40 @@ Load only when the triage gate places the bottleneck on the "device ↔ gateway"
 ## 1. Close read of RF state
 
 Extract from `netsh wlan show interfaces`:
-- Band (2.4/5 GHz), channel, channel width (20/40/80/160 MHz);
-- Signal strength, receive/transmit rate (negotiated rate);
+- Band (2.4/5 GHz), channel, signal strength, receive/transmit rate (negotiated rate);
 - Radio type (802.11ax/ac/n).
 
-From `netsh wlan show networks mode=bssid`, extract for every neighbor: channel, channel width, signal strength.
+`netsh wlan` does not report channel width (20/40/80/160 MHz): neither `show interfaces` nor `show networks mode=bssid` lists it. When you need the width, check the router admin panel or infer it from the negotiated rate (a 2x2 NIC negotiating 1201 Mbps means 80 MHz).
+
+From `netsh wlan show networks mode=bssid`, extract for every neighbor: channel, signal strength.
 
 ## 2. High-frequency tail sampling (catch periodic spikes)
 
 Wireless stutter often shows up as ~0.5 s periodic frequency-hopping/backoff spikes; a 1 s interval average smooths them away.
-Ping the gateway 40 times at ~100 ms intervals and compute avg / max / stddev:
+Ping the gateway 40 times at ~100 ms intervals and compute avg / max / stddev and the number of lost packets:
 
 ```powershell
 $gw = "<gateway IP>"
-$r = 1..40 | ForEach-Object {
-  (Test-Connection $gw -Count 1).ResponseTime
+$ping = [System.Net.NetworkInformation.Ping]::new()
+$rtt = [System.Collections.Generic.List[double]]::new()
+$lost = 0
+foreach ($i in 1..40) {
+  $p = $ping.Send($gw, 1000)
+  if ($p.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) { $rtt.Add($p.RoundtripTime) } else { $lost++ }
   Start-Sleep -Milliseconds 100
 }
-$avg = ($r | Measure-Object -Average).Average
-$max = ($r | Measure-Object -Maximum).Maximum
-$std = [math]::Sqrt((($r | ForEach-Object { ($_-$avg)*($_-$avg) }) | Measure-Object -Average).Average)
-"avg=$avg max=$max stddev=$std"
+if ($rtt.Count -gt 0) {
+  $m = $rtt | Measure-Object -Average -Maximum
+  $std = [math]::Sqrt((($rtt | ForEach-Object { ($_-$m.Average)*($_-$m.Average) }) | Measure-Object -Average).Average)
+  "sent=40 ok=$($rtt.Count) loss=$lost avg=$([math]::Round($m.Average,2)) max=$($m.Maximum) stddev=$([math]::Round($std,2))"
+} else {
+  "sent=40 ok=0 loss=$lost (no reply)"
+}
 ```
 
-Interpretation: max far above avg with high stddev → periodic spikes present; proceed to Step 3 to find the mechanism.
+This uses the .NET `Ping` class instead of `Test-Connection`, because the object `Test-Connection` returns changes with the PowerShell version: 5.1 names the timing property `ResponseTime`, PS7 has no such property and yields null, and under PS7 a timeout comes back as `Latency = 0`. Either case silently skews the statistics (tested on PS 7.6, 2026-12-19).
+
+Interpretation: max far above avg with high stddev → periodic spikes present; proceed to Step 3 to find the mechanism. `loss` non-zero or no replies at all → this is packet loss, not "slowness"; hand over to an outage-rescue skill.
 
 ## 3. Spectrum congestion and channel matching
 
