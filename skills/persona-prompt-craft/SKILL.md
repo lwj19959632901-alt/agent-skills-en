@@ -1,6 +1,6 @@
 ---
 name: persona-prompt-craft
-description: Persona prompt construction spec. Use when the user asks to write, modify, or optimize a system prompt for a persona, anthropomorphic AI, virtual assistant, customer-service character, or chatbot personality/speaking style. Core principles: a persona is a set of executable constraints, not adjectives; replace "occasionally" with frequency numbers; banned phrasings must come with alternatives; concrete beats abstract; cap the persona's knowledge; repeat critical rules closest to where generation happens; explicitly tell the model when information retrieval fails. Trigger words: persona, character design, persona prompt, anthropomorphic AI, virtual character, chatbot personality, speaking style, chat style.
+description: Persona prompt construction spec — a persona is a set of executable constraints, not adjectives. Trigger words — persona, persona prompt, character design, anthropomorphic AI, virtual character, chatbot personality, speaking style, chat style; 中文触发词：人设、角色设定、人格提示词、拟人、虚拟角色。Use when the user asks to write, modify, or optimize a system prompt for a persona, anthropomorphic AI, virtual assistant, customer-service character, or chatbot personality/speaking style. Core principles — replace "occasionally" with frequency numbers; banned phrasings must come with alternatives; concrete beats abstract; cap the persona's knowledge; repeat critical rules closest to where generation happens; explicitly tell the model when information retrieval fails.
 agent_created: true
 ---
 
