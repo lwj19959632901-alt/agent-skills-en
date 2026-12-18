@@ -171,7 +171,7 @@ The md balloons in size (measured 47KB → 80KB), and long runs of base64 noise 
 
 ### The placeholder-masking trap
 
-When tool output reaches the conversation, personal/institution names are replaced by the system with `{{PERSON_xxx}}` / `{{ACCOUNT_xxx}}` / `{{SECRET_xxx}}` placeholders.
+When tool output reaches the conversation, personal and institutional names may be replaced by the host's output filter with `{{PERSON_xxx}}` / `{{ACCOUNT_xxx}}` / `{{SECRET_xxx}}` placeholders. Whatever the host, verify against the files on disk.
 
 **This happens only at the output-echo layer; the files on disk are clean.**
 
