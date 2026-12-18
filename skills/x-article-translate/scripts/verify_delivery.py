@@ -12,12 +12,13 @@ Markdown:
   - Zero ASCII quotes (Chinese text uses「」)
   - Zero leftover English quantifiers (million/billion/trillion/percent)
   - Zero remote image references (images must be local or base64-embedded)
+  - Zero leftover fetch placeholder comments (<!-- ATOMIC; table or image content not filled in)
 HTML:
   - Tag balance via html.parser, reporting stray or unclosed tags
-  - Every class must be defined in the CSS
+  - Every class must be defined in the CSS (matched as a whole name)
   - No hard-coded colors in the body (theme colors must use CSS variables)
   - Zero external resources (no CDN / webfonts / external scripts)
-  - Tables must sit inside a horizontal-scroll container
+  - Every table must sit inside a horizontal-scroll container
 
 Exit code: 0 = all checks passed, 1 = problems found.
 """
@@ -89,6 +90,9 @@ def check_md(path):
     if remote:
         problems.append(f"{len(remote)} remote image references (embed locally or as base64)")
 
+    if "<!-- ATOMIC" in t:
+        problems.append(f"{t.count('<!-- ATOMIC')} leftover fetch placeholder comments (<!-- ATOMIC; table or image content not filled in)")
+
     hanzi = len(re.findall(r"[\u4e00-\u9fff]", t))
     h1 = len(re.findall(r"^# ", t, re.M))
     h2 = len(re.findall(r"^## ", t, re.M))
@@ -125,7 +129,9 @@ def check_html(path):
     used = set()
     for m in re.finditer(r'class="([^"]+)"', body):
         used.update(m.group(1).split())
-    missing = sorted(c for c in used if c and f".{c}" not in css)
+    # Match whole class names: `.n` is a substring of `.num`, and a substring test waved through a real accident
+    # recorded in the design system (81 occurrences of class="n")
+    missing = sorted(c for c in used if c and not re.search(r"\.%s(?![\w-])" % re.escape(c), css))
     if missing:
         problems.append(f"Classes not defined in CSS: {missing}")
 
@@ -138,10 +144,13 @@ def check_html(path):
     if ext:
         problems.append(f"{len(ext)} external resource dependencies (must be a single self-contained file)")
 
+    # Each table gets its own scroll container, so compare counts instead of passing once a container appears
     ntable = body.count("<table")
-    wrap = body.count("overflow-x:auto") + body.count('class="tw"')
-    if ntable and wrap == 0:
-        problems.append(f"{ntable} tables are not wrapped in a horizontal-scroll container")
+    wrap = sum(1 for m in re.finditer(r"<[a-zA-Z][^>]*\bclass=\"([^\"]*)\"", body) if "tw" in m.group(1).split())
+    wrap += body.count("overflow-x:auto")
+    if ntable > wrap:
+        problems.append(f"{ntable - wrap} table(s) not wrapped in a horizontal-scroll container "
+                        f"({ntable} tables, {wrap} wrappers)")
 
     has_dark = "prefers-color-scheme:dark" in css
     has_print = "@media print" in css
